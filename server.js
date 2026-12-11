@@ -174,11 +174,17 @@ async function handleUpdate(update) {
     return;
   }
 
-  // Lock to ADMIN_ID if configured
+  // Lock to ADMIN_ID if configured: welcome regular users and send group link
   if (ADMIN_ID && userId !== ADMIN_ID) {
+    const groupUrl = GROUP_ID && GROUP_ID.startsWith('@')
+      ? `https://t.me/${GROUP_ID.slice(1)}`
+      : 'https://t.me/dongdammoingay';
     await tgCall('sendMessage', {
       chat_id: chatId,
-      text: '👋 Bot này chỉ dành riêng cho quản trị viên.',
+      text: '👋 Chào mừng bạn! Tham gia kênh/nhóm bên dưới để xem các nội dung mới nhất nhé:',
+      reply_markup: {
+        inline_keyboard: [[{ text: '👉 Tham gia nhóm ngay', url: groupUrl }]],
+      },
     });
     return;
   }
