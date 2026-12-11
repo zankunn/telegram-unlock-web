@@ -183,6 +183,18 @@ async function handleUpdate(update) {
     return;
   }
 
+  // Allow /cancel or /start to reset any stuck state
+  if (msg.text && (msg.text.trim() === '/cancel' || msg.text.trim() === '/start')) {
+    if (pending[chatId]?.replyTimer) clearTimeout(pending[chatId].replyTimer);
+    delete pending[chatId];
+    await tgCall('sendMessage', {
+      chat_id: chatId,
+      text: '🔄 Đã làm mới! Gửi **ảnh hoặc video** để bắt đầu tạo bài đăng mới nhé.',
+      parse_mode: 'Markdown',
+    });
+    return;
+  }
+
   const state = pending[chatId];
 
   // Step 1: Collect multiple videos/photos until user says "xong" or clicks button
