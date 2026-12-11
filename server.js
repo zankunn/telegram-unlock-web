@@ -82,7 +82,7 @@ async function pollTelegram() {
   }
 }
 
-// Pending state per chat: { step: 'wait_media' | 'wait_photo' | 'wait_note' | 'wait_confirm', items: [{type, fileId}], photoFileId, title, shopeeLink, id }
+// Pending state per chat: { step: 'wait_media' | 'wait_photo' | 'wait_note' | 'wait_confirm', items: [{type, fileId}], photoFileId, title, shopeeLink, id, replyTimer }
 const pending = {};
 
 async function publishToGroup(chatId, item) {
@@ -199,15 +199,19 @@ async function handleUpdate(update) {
       if (urlMatch) state.shopeeLink = urlMatch[0];
     }
 
-    const count = pending[chatId].items.length;
-    await tgCall('sendMessage', {
-      chat_id: chatId,
-      text: `✅ Đã thêm (tổng: **${count} file**).\nGửi tiếp ảnh/video nếu muốn, hoặc bấm nút bên dưới để sang bước gửi **ảnh minh họa**:`,
-      parse_mode: 'Markdown',
-      reply_markup: {
-        inline_keyboard: [[{ text: '➡️ Xong, gửi ảnh minh họa', callback_data: 'done_media' }]],
-      },
-    });
+    if (pending[chatId].replyTimer) clearTimeout(pending[chatId].replyTimer);
+    pending[chatId].replyTimer = setTimeout(async () => {
+      const s = pending[chatId];
+      if (!s || s.step !== 'wait_media') return;
+      await tgCall('sendMessage', {
+        chat_id: chatId,
+        text: `✅ Đã thêm (tổng: **${s.items.length} file**).\nGửi tiếp ảnh/video nếu muốn, hoặc bấm nút bên dưới để sang bước gửi **ảnh minh họa**:`,
+        parse_mode: 'Markdown',
+        reply_markup: {
+          inline_keyboard: [[{ text: '➡️ Xong, gửi ảnh minh họa', callback_data: 'done_media' }]],
+        },
+      });
+    }, 1200);
     return;
   }
 
