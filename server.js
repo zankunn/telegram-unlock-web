@@ -177,6 +177,12 @@ async function handleUpdate(update) {
     } else if (cb.data === 'quick_post' && state && state.step === 'wait_media') {
       delete pending[chatId];
       const first = state.items[0];
+      const vCount = state.items.filter((x) => x.type === 'video').length;
+      const pCount = state.items.filter((x) => x.type === 'photo').length;
+      const parts = [];
+      if (vCount > 0) parts.push(`${vCount} video`);
+      if (pCount > 0) parts.push(`${pCount} ảnh`);
+      state.title = `Gồm ${parts.join(', ')}`;
       state.previewType = first.type;
       state.previewFileId = first.fileId;
       state.id = makeId();
