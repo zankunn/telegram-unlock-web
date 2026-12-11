@@ -176,15 +176,19 @@ async function handleUpdate(update) {
       });
     } else if (cb.data === 'quick_post' && state && state.step === 'wait_media') {
       delete pending[chatId];
-      const first = state.items[0];
+      const firstPhoto = state.items.find((x) => x.type === 'photo');
+      const shortestVideo = state.items
+        .filter((x) => x.type === 'video')
+        .sort((a, b) => (a.duration || 999999) - (b.duration || 999999))[0];
+      const preview = firstPhoto || shortestVideo || state.items[0];
       const vCount = state.items.filter((x) => x.type === 'video').length;
       const pCount = state.items.filter((x) => x.type === 'photo').length;
       const parts = [];
       if (vCount > 0) parts.push(`${vCount} video`);
       if (pCount > 0) parts.push(`${pCount} ảnh`);
       state.title = `Gồm ${parts.join(', ')}`;
-      state.previewType = first.type;
-      state.previewFileId = first.fileId;
+      state.previewType = preview.type;
+      state.previewFileId = preview.fileId;
       state.id = makeId();
       await tgCall('answerCallbackQuery', { callback_query_id: cb.id, text: 'Đang đăng nhanh...' });
       await publishToGroup(chatId, state);
@@ -260,18 +264,19 @@ async function handleUpdate(update) {
   if ((!state || state.step === 'wait_media') && (msg.video || (msg.photo && msg.photo.length > 0))) {
     const mediaType = msg.video ? 'video' : 'photo';
     const mediaFileId = msg.video ? msg.video.file_id : msg.photo[msg.photo.length - 1].file_id;
+    const duration = msg.video ? (msg.video.duration || 999999) : 0;
     const caption = msg.caption || '';
     const urlMatch = caption.match(/https?:\/\/\S+/);
 
     if (!state) {
       pending[chatId] = {
         step: 'wait_media',
-        items: [{ type: mediaType, fileId: mediaFileId }],
+        items: [{ type: mediaType, fileId: mediaFileId, duration }],
         title: caption.replace(/https?:\/\/\S+/g, '').trim() || 'Nội dung mới',
         shopeeLink: urlMatch ? urlMatch[0] : DEFAULT_SHOPEE_LINK,
       };
     } else {
-      state.items.push({ type: mediaType, fileId: mediaFileId });
+      state.items.push({ type: mediaType, fileId: mediaFileId, duration });
       if (urlMatch) state.shopeeLink = urlMatch[0];
     }
 
