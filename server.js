@@ -171,9 +171,17 @@ async function handleUpdate(update) {
       await tgCall('answerCallbackQuery', { callback_query_id: cb.id });
       await tgCall('sendMessage', {
         chat_id: chatId,
-        text: `📦 Đã chốt **${state.items.length} file**.\n\n👉 Giờ bạn hãy gửi **ảnh minh họa** cho bài đăng này.`,
+        text: `📦 Đã chốt **${state.items.length} file**.\n\n👉 Giờ bạn hãy gửi **ảnh/video minh họa** cho bài đăng này.`,
         parse_mode: 'Markdown',
       });
+    } else if (cb.data === 'quick_post' && state && state.step === 'wait_media') {
+      delete pending[chatId];
+      const first = state.items[0];
+      state.previewType = first.type;
+      state.previewFileId = first.fileId;
+      state.id = makeId();
+      await tgCall('answerCallbackQuery', { callback_query_id: cb.id, text: 'Đang đăng nhanh...' });
+      await publishToGroup(chatId, state);
     } else if (cb.data === 'confirm_post' && state && state.step === 'wait_confirm') {
       delete pending[chatId];
       await tgCall('answerCallbackQuery', { callback_query_id: cb.id, text: 'Đang đăng...' });
@@ -270,7 +278,10 @@ async function handleUpdate(update) {
         text: `✅ Đã thêm (tổng: **${s.items.length} file**).\nGửi tiếp ảnh/video nếu muốn, hoặc bấm nút bên dưới để sang bước gửi **ảnh minh họa**:`,
         parse_mode: 'Markdown',
         reply_markup: {
-          inline_keyboard: [[{ text: '➡️ Xong, gửi ảnh minh họa', callback_data: 'done_media' }]],
+          inline_keyboard: [
+            [{ text: '⚡ Đăng nhanh luôn', callback_data: 'quick_post' }],
+            [{ text: '➡️ Xong, gửi ảnh minh họa', callback_data: 'done_media' }],
+          ],
         },
       });
     }, 1200);
