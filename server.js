@@ -121,7 +121,7 @@ async function pollTelegram() {
 const pending = {};
 
 async function publishToGroup(chatId, item) {
-  const db = loadData();
+  const db = await loadData();
   db[item.id] = {
     id: item.id,
     items: item.items,
@@ -129,7 +129,7 @@ async function publishToGroup(chatId, item) {
     shopeeLink: item.shopeeLink,
     createdAt: new Date().toISOString(),
   };
-  saveData(db);
+  await saveData(db);
 
   const shareUrl = `${PUBLIC_URL}/?id=${item.id}`;
   const postCaption = `🎬 ${item.title}\n\n👉 Xem nội dung tại đây:\n${shareUrl}`;
@@ -194,7 +194,7 @@ async function handleUpdate(update) {
   // Public /start get_<id> deep link: anyone can receive unlocked media in Telegram
   if (msg.text && msg.text.startsWith('/start get_')) {
     const id = msg.text.replace('/start get_', '').trim();
-    const db = loadData();
+    const db = await loadData();
     const item = db[id];
     if (!item) {
       await tgCall('sendMessage', { chat_id: chatId, text: '❌ Không tìm thấy nội dung hoặc link đã hết hạn.' });
@@ -470,7 +470,7 @@ const server = http.createServer(async (req, res) => {
 
   if (url.pathname === '/') {
     const id = url.searchParams.get('id');
-    const db = loadData();
+    const db = await loadData();
     const item = id ? db[id] : null;
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     res.end(renderHtml(item));
@@ -481,7 +481,7 @@ const server = http.createServer(async (req, res) => {
     const parts = url.pathname.replace('/api/media/', '').split('/');
     const id = parts[0];
     const idx = Number(parts[1] || 0);
-    const db = loadData();
+    const db = await loadData();
     const item = db[id];
     const mediaList = item ? (item.items || [{ type: item.type, fileId: item.fileId }]) : [];
     const media = mediaList[idx];
