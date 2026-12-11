@@ -161,10 +161,15 @@ async function handleUpdate(update) {
       await tgCall('sendMessage', { chat_id: chatId, text: '❌ Không tìm thấy nội dung hoặc link đã hết hạn.' });
       return;
     }
-    if (item.type === 'video') {
-      await tgCall('sendVideo', { chat_id: chatId, video: item.fileId, caption: `🎬 ${item.title}` });
-    } else {
-      await tgCall('sendPhoto', { chat_id: chatId, photo: item.fileId, caption: `🖼️ ${item.title}` });
+    const mediaList = item.items || [{ type: item.type, fileId: item.fileId }];
+    for (let i = 0; i < mediaList.length; i++) {
+      const m = mediaList[i];
+      const cap = i === 0 ? `🎬 ${item.title}` : undefined;
+      if (m.type === 'video') {
+        await tgCall('sendVideo', { chat_id: chatId, video: m.fileId, caption: cap });
+      } else {
+        await tgCall('sendPhoto', { chat_id: chatId, photo: m.fileId, caption: cap });
+      }
     }
     return;
   }
