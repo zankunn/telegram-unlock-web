@@ -27,6 +27,8 @@ const PUBLIC_URL = (process.env.PUBLIC_URL || `http://localhost:${PORT}`).replac
 const DEFAULT_SHOPEE_LINK = process.env.DEFAULT_SHOPEE_LINK || 'https://shopee.vn';
 const ADMIN_ID = process.env.ADMIN_ID ? String(process.env.ADMIN_ID).trim() : '';
 const GROUP_ID = process.env.GROUP_ID ? String(process.env.GROUP_ID).trim() : '';
+const JSONBIN_KEY = process.env.JSONBIN_KEY ? String(process.env.JSONBIN_KEY).trim() : '';
+const JSONBIN_BIN_ID = process.env.JSONBIN_BIN_ID ? String(process.env.JSONBIN_BIN_ID).trim() : '';
 
 if (!BOT_TOKEN) {
   console.error('Missing BOT_TOKEN in .env');
@@ -36,16 +38,49 @@ if (!BOT_TOKEN) {
 const TG_API = `https://api.telegram.org/bot${BOT_TOKEN}`;
 let BOT_USERNAME = '';
 
-function loadData() {
-  if (!fs.existsSync(DATA_PATH)) return {};
+let memDb = null;
+
+async function loadData() {
+  if (memDb) return memDb;
+  if (JSONBIN_KEY && JSONBIN_BIN_ID) {
+    try {
+      const res = await fetch(`https://api.jsonbin.io/v3/b/${JSONBIN_BIN_ID}/latest`, {
+        headers: { 'X-Master-Key': JSONBIN_KEY },
+      });
+      const json = await res.json();
+      memDb = json.record || {};
+      return memDb;
+    } catch (err) {
+      console.error('JSONBin load error:', err.message);
+    }
+  }
+  if (!fs.existsSync(DATA_PATH)) { memDb = {}; return memDb; }
   try {
-    return JSON.parse(fs.readFileSync(DATA_PATH, 'utf8'));
+    memDb = JSON.parse(fs.readFileSync(DATA_PATH, 'utf8'));
+    return memDb;
   } catch {
-    return {};
+    memDb = {};
+    return memDb;
   }
 }
 
-function saveData(data) {
+async function saveData(data) {
+  memDb = data;
+  if (JSONBIN_KEY && JSONBIN_BIN_ID) {
+    try {
+      await fetch(`https://api.jsonbin.io/v3/b/${JSONBIN_BIN_ID}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Master-Key': JSONBIN_KEY,
+        },
+        body: JSON.stringify(data),
+      });
+      return;
+    } catch (err) {
+      console.error('JSONBin save error:', err.message);
+    }
+  }
   fs.writeFileSync(DATA_PATH, JSON.stringify(data, null, 2), 'utf8');
 }
 
