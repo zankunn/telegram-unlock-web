@@ -100,11 +100,15 @@ async function publishToGroup(chatId, item) {
   const postCaption = `🎬 ${item.title}\n\n👉 Xem nội dung tại đây:\n${shareUrl}`;
 
   if (GROUP_ID) {
-    const res = await tgCall('sendPhoto', {
+    const method = item.previewType === 'video' ? 'sendVideo' : 'sendPhoto';
+    const payload = {
       chat_id: GROUP_ID,
-      photo: item.photoFileId,
       caption: postCaption,
-    });
+    };
+    if (item.previewType === 'video') payload.video = item.previewFileId;
+    else payload.photo = item.previewFileId;
+
+    const res = await tgCall(method, payload);
     if (res.ok) {
       await tgCall('sendMessage', { chat_id: chatId, text: '✅ Đã đăng bài lên nhóm thành công!' });
     } else {
@@ -249,15 +253,15 @@ async function handleUpdate(update) {
     return;
   }
 
-  // Step 2: Receive thumbnail photo -> ask for optional message
-  if (state && state.step === 'wait_photo' && msg.photo && msg.photo.length > 0) {
-    const photoFileId = msg.photo[msg.photo.length - 1].file_id;
+  // Step 2: Receive thumbnail photo OR video -> ask for optional message
+  if (state && state.step === 'wait_photo' && (msg.video || (msg.photo && msg.photo.length > 0))) {
+    state.previewType = msg.video ? 'video' : 'photo';
+    state.previewFileId = msg.video ? msg.video.file_id : msg.photo[msg.photo.length - 1].file_id;
     state.step = 'wait_note';
-    state.photoFileId = photoFileId;
 
     await tgCall('sendMessage', {
       chat_id: chatId,
-      text: '🖼️ Đã nhận ảnh minh họa!\n\n✍️ Giờ bạn hãy nhắn **lời nhắn / mô tả** cho bài đăng (hoặc gõ `skip` để bỏ qua).',
+      text: `${state.previewType === 'video' ? '🎬 Đã nhận video minh họa!' : '🖼️ Đã nhận ảnh minh họa!'}\n\n✍️ Giờ bạn hãy nhắn **lời nhắn / mô tả** cho bài đăng (hoặc gõ \`skip\` để bỏ qua).`,
       parse_mode: 'Markdown',
     });
     return;
@@ -274,9 +278,9 @@ async function handleUpdate(update) {
     state.id = id;
 
     const shareUrl = `${PUBLIC_URL}/?id=${id}`;
-    await tgCall('sendPhoto', {
+    const previewMethod = state.previewType === 'video' ? 'sendVideo' : 'sendPhoto';
+    const previewPayload = {
       chat_id: chatId,
-      photo: state.photoFileId,
       caption: `📋 **MẪU CHUẨN XEM TRƯỚC**\n\n💬 ${state.title}\n🔗 Link xem: ${shareUrl}\n\nNhắn **oke** hoặc bấm nút bên dưới để đăng lên nhóm:`,
       parse_mode: 'Markdown',
       reply_markup: {
@@ -287,7 +291,11 @@ async function handleUpdate(update) {
           ],
         ],
       },
-    });
+    };
+    if (state.previewType === 'video') previewPayload.video = state.previewFileId;
+    else previewPayload.photo = state.previewFileId;
+
+    await tgCall(previewMethod, previewPayload);
     return;
   }
 
