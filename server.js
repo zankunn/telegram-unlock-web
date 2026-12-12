@@ -265,6 +265,7 @@ async function handleUpdate(update) {
     const mediaType = msg.video ? 'video' : 'photo';
     const mediaFileId = msg.video ? msg.video.file_id : msg.photo[msg.photo.length - 1].file_id;
     const duration = msg.video ? (msg.video.duration || 999999) : 0;
+    const tooBig = msg.video && msg.video.file_size && msg.video.file_size > 20 * 1024 * 1024;
     const caption = msg.caption || '';
     const urlMatch = caption.match(/https?:\/\/\S+/);
 
@@ -274,9 +275,11 @@ async function handleUpdate(update) {
         items: [{ type: mediaType, fileId: mediaFileId, duration }],
         title: caption.replace(/https?:\/\/\S+/g, '').trim() || 'Nội dung mới',
         shopeeLink: urlMatch ? urlMatch[0] : DEFAULT_SHOPEE_LINK,
+        hasBigVideo: tooBig,
       };
     } else {
       state.items.push({ type: mediaType, fileId: mediaFileId, duration });
+      if (tooBig) state.hasBigVideo = true;
       if (urlMatch) state.shopeeLink = urlMatch[0];
     }
 
@@ -284,9 +287,12 @@ async function handleUpdate(update) {
     pending[chatId].replyTimer = setTimeout(async () => {
       const s = pending[chatId];
       if (!s || s.step !== 'wait_media') return;
+      const warn = s.hasBigVideo
+        ? '\n\n⚠️ *Lưu ý:* Có video >20MB nên sẽ không phát trực tiếp trên web được (nhưng khách vẫn bấm "Nhận file qua Telegram" để xem bình thường).'
+        : '';
       await tgCall('sendMessage', {
         chat_id: chatId,
-        text: `✅ Đã thêm (tổng: **${s.items.length} file**).\nGửi tiếp ảnh/video nếu muốn, hoặc bấm nút bên dưới để sang bước gửi **ảnh minh họa**:`,
+        text: `✅ Đã thêm (tổng: **${s.items.length} file**).${warn}\nGửi tiếp ảnh/video nếu muốn, hoặc bấm nút bên dưới:`,
         parse_mode: 'Markdown',
         reply_markup: {
           inline_keyboard: [
@@ -515,10 +521,20 @@ const server = http.createServer(async (req, res) => {
         return;
       }
       const fileUrl = `https://api.telegram.org/file/bot${BOT_TOKEN}/${fileInfo.result.file_path}`;
-      const tgRes = await fetch(fileUrl);
-      res.writeHead(200, {
+      const fetchHeaders = {};
+      if (req.headers.range) fetchHeaders.Range = req.headers.range;
+      const tgRes = await fetch(fileUrl, { headers: fetchHeaders });
+
+      const respHeaders = {
         'Content-Type': media.type === 'video' ? 'video/mp4' : 'image/jpeg',
-      });
+        'Accept-Ranges': 'bytes',
+      };
+      const contentLength = tgRes.headers.get('content-length');
+      const contentRange = tgRes.headers.get('content-range');
+      if (contentLength) respHeaders['Content-Length'] = contentLength;
+      if (contentRange) respHeaders['Content-Range'] = contentRange;
+
+      res.writeHead(tgRes.status === 206 ? 206 : 200, respHeaders);
       const buf = Buffer.from(await tgRes.arrayBuffer());
       res.end(buf);
     } catch (err) {
