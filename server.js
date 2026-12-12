@@ -219,13 +219,21 @@ async function handleUpdate(update) {
       return;
     }
     const mediaList = item.items || [{ type: item.type, fileId: item.fileId }];
-    for (let i = 0; i < mediaList.length; i++) {
-      const m = mediaList[i];
-      const cap = i === 0 ? `🎬 ${item.title}` : undefined;
+    if (mediaList.length === 1) {
+      const m = mediaList[0];
       if (m.type === 'video') {
-        await tgCall('sendVideo', { chat_id: chatId, video: m.fileId, caption: cap });
+        await tgCall('sendVideo', { chat_id: chatId, video: m.fileId, caption: `🎬 ${item.title}` });
       } else {
-        await tgCall('sendPhoto', { chat_id: chatId, photo: m.fileId, caption: cap });
+        await tgCall('sendPhoto', { chat_id: chatId, photo: m.fileId, caption: `🖼️ ${item.title}` });
+      }
+    } else {
+      for (let i = 0; i < mediaList.length; i += 10) {
+        const chunk = mediaList.slice(i, i + 10).map((m, idx) => ({
+          type: m.type === 'video' ? 'video' : 'photo',
+          media: m.fileId,
+          ...(i === 0 && idx === 0 ? { caption: `🎬 ${item.title}` } : {}),
+        }));
+        await tgCall('sendMediaGroup', { chat_id: chatId, media: chunk });
       }
     }
     return;
