@@ -29,7 +29,6 @@ const ADMIN_ID = process.env.ADMIN_ID ? String(process.env.ADMIN_ID).trim() : ''
 const GROUP_ID = process.env.GROUP_ID ? String(process.env.GROUP_ID).trim() : '';
 const JSONBIN_KEY = process.env.JSONBIN_KEY ? String(process.env.JSONBIN_KEY).trim() : '';
 const JSONBIN_BIN_ID = process.env.JSONBIN_BIN_ID ? String(process.env.JSONBIN_BIN_ID).trim() : '';
-const AD_CODE = process.env.AD_CODE || '';
 
 if (!BOT_TOKEN) {
   console.error('Missing BOT_TOKEN in .env');
@@ -420,7 +419,6 @@ function renderHtml(item) {
     .media-wrap img, .media-wrap video { width: 100%; border-radius: 16px; background: #000; display: block; border: 1px solid #e2e8f0; }
     .badge { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 12px; padding: 5px 12px; border-radius: 999px; background: #ecfdf5; color: #059669; font-size: 12px; font-weight: 600; border: 1px solid #a7f3d0; }
     .loader { padding: 32px 16px; text-align: center; color: #64748b; font-size: 13px; background: #f8fafc; border-radius: 14px; border: 1px dashed #cbd5e1; margin-bottom: 8px; }
-    .ad-slot { margin-top: 16px; display: flex; justify-content: center; align-items: center; overflow: hidden; border-radius: 12px; }
     .footer { margin-top: 18px; text-align: center; font-size: 12px; color: #94a3b8; }
   </style>
 </head>
@@ -436,7 +434,6 @@ function renderHtml(item) {
       ${BOT_USERNAME ? `<a class="btn btn-tg" href="https://t.me/${BOT_USERNAME}?start=get_${item.id}" target="_blank" rel="noopener">Nhận file qua Telegram</a>` : ''}
       <button id="copy-btn" class="btn" style="margin-top:8px;background:#f1f5f9;color:#0f172a;border:1px solid #e2e8f0;" type="button">🔗 Sao chép link chia sẻ</button>
     </div>
-    ${AD_CODE ? `<div class="ad-slot">${AD_CODE}</div>` : ''}
     <div class="footer">Nhanh chóng · An toàn · Miễn phí</div>
   </div>
   <script>
