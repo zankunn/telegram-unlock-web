@@ -29,6 +29,7 @@ const ADMIN_ID = process.env.ADMIN_ID ? String(process.env.ADMIN_ID).trim() : ''
 const GROUP_ID = process.env.GROUP_ID ? String(process.env.GROUP_ID).trim() : '';
 const JSONBIN_KEY = process.env.JSONBIN_KEY ? String(process.env.JSONBIN_KEY).trim() : '';
 const JSONBIN_BIN_ID = process.env.JSONBIN_BIN_ID ? String(process.env.JSONBIN_BIN_ID).trim() : '';
+const SOURCE_GROUP_ID = process.env.SOURCE_GROUP_ID ? String(process.env.SOURCE_GROUP_ID).trim() : '';
 
 if (!BOT_TOKEN) {
   console.error('Missing BOT_TOKEN in .env');
@@ -195,6 +196,56 @@ async function publishToGroup(chatId, item) {
   }
 }
 
+// Auto-post buffer for SOURCE_GROUP_ID
+const sourceBuffer = {};
+
+async function handleSourcePost(msg) {
+  const srcChatId = String(msg.chat.id);
+  const srcUsername = msg.chat.username ? `@${msg.chat.username}` : '';
+  if (!SOURCE_GROUP_ID || (srcChatId !== SOURCE_GROUP_ID && srcUsername.toLowerCase() !== SOURCE_GROUP_ID.toLowerCase())) {
+    return false;
+  }
+  if (!msg.video && !(msg.photo && msg.photo.length > 0)) return true;
+
+  const mediaType = msg.video ? 'video' : 'photo';
+  const mediaFileId = msg.video ? msg.video.file_id : msg.photo[msg.photo.length - 1].file_id;
+  const duration = msg.video ? (msg.video.duration || 999999) : 0;
+
+  if (!sourceBuffer[srcChatId]) {
+    sourceBuffer[srcChatId] = { items: [], timer: null };
+  }
+  sourceBuffer[srcChatId].items.push({ type: mediaType, fileId: mediaFileId, duration });
+
+  if (sourceBuffer[srcChatId].timer) clearTimeout(sourceBuffer[srcChatId].timer);
+  sourceBuffer[srcChatId].timer = setTimeout(async () => {
+    const buf = sourceBuffer[srcChatId];
+    delete sourceBuffer[srcChatId];
+    if (!buf || buf.items.length === 0) return;
+
+    const firstPhoto = buf.items.find((x) => x.type === 'photo');
+    const shortestVideo = buf.items
+      .filter((x) => x.type === 'video')
+      .sort((a, b) => (a.duration || 999999) - (b.duration || 999999))[0];
+    const preview = firstPhoto || shortestVideo || buf.items[0];
+    const vCount = buf.items.filter((x) => x.type === 'video').length;
+    const pCount = buf.items.filter((x) => x.type === 'photo').length;
+    const parts = [];
+    if (vCount > 0) parts.push(`${vCount} video`);
+    if (pCount > 0) parts.push(`${pCount} ảnh`);
+
+    await publishToGroup(srcChatId, {
+      id: makeId(),
+      items: buf.items,
+      title: `Gồm ${parts.join(', ')}`,
+      shopeeLink: DEFAULT_SHOPEE_LINK,
+      previewType: preview.type,
+      previewFileId: preview.fileId,
+    });
+  }, 1500);
+
+  return true;
+}
+
 async function handleUpdate(update) {
   // Handle inline button callback
   if (update.callback_query) {
@@ -266,8 +317,10 @@ async function handleUpdate(update) {
     return;
   }
 
-  const msg = update.message;
+  const msg = update.message || update.channel_post;
   if (!msg) return;
+  if (await handleSourcePost(msg)) return;
+  if (!update.message) return;
   const chatId = msg.chat.id;
   const userId = String(msg.from.id);
 
