@@ -97,6 +97,44 @@ async function tgCall(method, body) {
   return res.json();
 }
 
+function getGroupUrl() {
+  return GROUP_ID && GROUP_ID.startsWith('@')
+    ? `https://t.me/${GROUP_ID.slice(1)}`
+    : 'https://t.me/dongdammoingay';
+}
+
+async function isGroupMember(userId) {
+  if (!GROUP_ID) return true;
+  try {
+    const res = await tgCall('getChatMember', { chat_id: GROUP_ID, user_id: userId });
+    if (!res.ok) return true; // Avoid blocking if bot lacks permission
+    return ['creator', 'administrator', 'member', 'restricted'].includes(res.result?.status);
+  } catch {
+    return true;
+  }
+}
+
+async function sendUnlockedFiles(chatId, item) {
+  const mediaList = item.items || [{ type: item.type, fileId: item.fileId }];
+  if (mediaList.length === 1) {
+    const m = mediaList[0];
+    if (m.type === 'video') {
+      await tgCall('sendVideo', { chat_id: chatId, video: m.fileId, caption: `🎬 ${item.title}` });
+    } else {
+      await tgCall('sendPhoto', { chat_id: chatId, photo: m.fileId, caption: `🖼️ ${item.title}` });
+    }
+  } else {
+    for (let i = 0; i < mediaList.length; i += 10) {
+      const chunk = mediaList.slice(i, i + 10).map((m, idx) => ({
+        type: m.type === 'video' ? 'video' : 'photo',
+        media: m.fileId,
+        ...(i === 0 && idx === 0 ? { caption: `🎬 ${item.title}` } : {}),
+      }));
+      await tgCall('sendMediaGroup', { chat_id: chatId, media: chunk });
+    }
+  }
+}
+
 // Poll Telegram updates
 let offset = 0;
 async function pollTelegram() {
@@ -163,6 +201,30 @@ async function handleUpdate(update) {
     const cb = update.callback_query;
     const chatId = cb.message.chat.id;
     const userId = String(cb.from.id);
+
+    // Public callback: verify user joined the group before sending files
+    if (cb.data.startsWith('check_join_')) {
+      const id = cb.data.replace('check_join_', '').trim();
+      const joined = await isGroupMember(cb.from.id);
+      if (!joined) {
+        await tgCall('answerCallbackQuery', {
+          callback_query_id: cb.id,
+          text: '❌ Bạn chưa tham gia kênh! Hãy bấm "Tham gia kênh ngay" trước nhé.',
+          show_alert: true,
+        });
+        return;
+      }
+      const db = await loadData();
+      const item = db[id];
+      if (!item) {
+        await tgCall('answerCallbackQuery', { callback_query_id: cb.id, text: '❌ Nội dung không tồn tại.' });
+        return;
+      }
+      await tgCall('answerCallbackQuery', { callback_query_id: cb.id, text: '✅ Đang gửi file...' });
+      await sendUnlockedFiles(chatId, item);
+      return;
+    }
+
     if (ADMIN_ID && userId !== ADMIN_ID) return;
 
     const state = pending[chatId];
@@ -209,7 +271,7 @@ async function handleUpdate(update) {
   const chatId = msg.chat.id;
   const userId = String(msg.from.id);
 
-  // Public /start get_<id> deep link: anyone can receive unlocked media in Telegram
+  // Public /start get_<id> deep link: require joining group, then send unlocked media
   if (msg.text && msg.text.startsWith('/start get_')) {
     const id = msg.text.replace('/start get_', '').trim();
     const db = await loadData();
@@ -218,24 +280,22 @@ async function handleUpdate(update) {
       await tgCall('sendMessage', { chat_id: chatId, text: '❌ Không tìm thấy nội dung hoặc link đã hết hạn.' });
       return;
     }
-    const mediaList = item.items || [{ type: item.type, fileId: item.fileId }];
-    if (mediaList.length === 1) {
-      const m = mediaList[0];
-      if (m.type === 'video') {
-        await tgCall('sendVideo', { chat_id: chatId, video: m.fileId, caption: `🎬 ${item.title}` });
-      } else {
-        await tgCall('sendPhoto', { chat_id: chatId, photo: m.fileId, caption: `🖼️ ${item.title}` });
-      }
-    } else {
-      for (let i = 0; i < mediaList.length; i += 10) {
-        const chunk = mediaList.slice(i, i + 10).map((m, idx) => ({
-          type: m.type === 'video' ? 'video' : 'photo',
-          media: m.fileId,
-          ...(i === 0 && idx === 0 ? { caption: `🎬 ${item.title}` } : {}),
-        }));
-        await tgCall('sendMediaGroup', { chat_id: chatId, media: chunk });
-      }
+    const joined = await isGroupMember(msg.from.id);
+    if (!joined) {
+      await tgCall('sendMessage', {
+        chat_id: chatId,
+        text: '🔒 Bạn cần **tham gia kênh** trước khi nhận file nhé!',
+        parse_mode: 'Markdown',
+        reply_markup: {
+          inline_keyboard: [
+            [{ text: '👉 Tham gia kênh ngay', url: getGroupUrl() }],
+            [{ text: '✅ Đã tham gia → Nhận file', callback_data: `check_join_${id}` }],
+          ],
+        },
+      });
+      return;
     }
+    await sendUnlockedFiles(chatId, item);
     return;
   }
 
