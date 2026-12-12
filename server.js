@@ -463,12 +463,7 @@ function renderHtml(item) {
       });
     }
 
-    if (localStorage.getItem(key) === 'true') {
-      showMedia();
-    }
-
     btn.addEventListener('click', () => {
-      localStorage.setItem(key, 'true');
       setTimeout(showMedia, 300);
     });
 
