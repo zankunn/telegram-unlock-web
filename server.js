@@ -233,17 +233,51 @@ async function handleSourcePost(msg) {
     if (vCount > 0) parts.push(`${vCount} video`);
     if (pCount > 0) parts.push(`${pCount} ảnh`);
 
-    await publishToGroup(srcChatId, {
+    const item = {
       id: makeId(),
       items: buf.items,
       title: `Gồm ${parts.join(', ')}`,
       shopeeLink: DEFAULT_SHOPEE_LINK,
       previewType: preview.type,
       previewFileId: preview.fileId,
-    });
+    };
+
+    const db = await loadData();
+    if (!Array.isArray(db._queue)) db._queue = [];
+    db._queue.push(item);
+    await saveData(db);
+
+    if (ADMIN_ID) {
+      await tgCall('sendMessage', {
+        chat_id: ADMIN_ID,
+        text: `📥 Đã lưu bài mới từ kho vào hàng đợi 21:00 (hiện có **${db._queue.length} bài** đang chờ).`,
+        parse_mode: 'Markdown',
+      });
+    }
   }, 1500);
 
   return true;
+}
+
+async function runDailySchedule() {
+  const vnNow = new Date(Date.now() + 7 * 3600 * 1000);
+  const hour = vnNow.getUTCHours();
+  const minute = vnNow.getUTCMinutes();
+  const today = vnNow.toISOString().slice(0, 10);
+
+  if (hour !== 21 || minute !== 0) return;
+
+  const db = await loadData();
+  if (db._lastQueueDate === today) return;
+  if (!Array.isArray(db._queue) || db._queue.length === 0) return;
+
+  db._lastQueueDate = today;
+  const toPost = db._queue.splice(0, 3);
+  await saveData(db);
+
+  for (const item of toPost) {
+    await publishToGroup(ADMIN_ID || GROUP_ID, item);
+  }
 }
 
 async function handleUpdate(update) {
@@ -374,6 +408,18 @@ async function handleUpdate(update) {
     await tgCall('sendMessage', {
       chat_id: chatId,
       text: '🔄 Đã làm mới! Gửi **ảnh hoặc video** để bắt đầu tạo bài đăng mới nhé.',
+      parse_mode: 'Markdown',
+    });
+    return;
+  }
+
+  // Admin command: check queued posts for 21:00
+  if (msg.text && msg.text.trim() === '/queue') {
+    const db = await loadData();
+    const count = Array.isArray(db._queue) ? db._queue.length : 0;
+    await tgCall('sendMessage', {
+      chat_id: chatId,
+      text: `🕒 Hiện có **${count} bài** đang chờ trong hàng đợi (tự đăng 3 bài mỗi tối lúc **21:00**).`,
       parse_mode: 'Markdown',
     });
     return;
@@ -679,4 +725,7 @@ server.listen(PORT, async () => {
     }
   } catch {}
   pollTelegram();
+  setInterval(() => {
+    runDailySchedule().catch((e) => console.error('Schedule error:', e.message));
+  }, 30000);
 });
